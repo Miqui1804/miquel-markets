@@ -13,8 +13,32 @@ GitHub Actions (workflow **Avisos por Telegram**) avisa por Telegram:
 - **Cada mañana, de lunes a sábado (10:23 UTC):** avisa si algún bloque de datos no es del último día de mercado.
   Los datos semanales (mercado, sectores, rotación) se comprueban los lunes. Si todo está al día, no manda nada.
 - **Si falla la compilación de la app** en `main`.
-- **A mano o desde un agente:** Actions → *Avisos por Telegram* → *Run workflow*, con el texto a enviar
-  (vacío envía un mensaje de prueba).
+- **A mano o desde un agente:** Actions → *Avisos por Telegram* → *Run workflow*. Se elige:
+  - **Qué enviar:** *texto* (el que escribas; vacío envía un mensaje de prueba), *resumen de amplitud*
+    (última sesión frente a la anterior) o *buscar grupos* (ver abajo).
+  - **Destino:** *yo*, *grupo* o *yo y grupo*.
+
+El resumen de amplitud lleva delante de cada indicador un punto con la misma valoración que la web
+(🟢 a favor · 🟠 neutral · 🔴 en contra):
+
+| Indicador | 🟢 | 🟠 | 🔴 |
+|---|---|---|---|
+| Avances netos | positivos | cero | negativos |
+| ADn | por encima de 80 | entre 20 y 80 | por debajo de 20 |
+| McClelland | ≥ 0, o vuelve a cruzar −100 al alza | ≤ −100 (zona de rebotes) | entre −100 y 0 |
+| NH-NL acumulado | sobre su media de 50 | — | bajo su media |
+| Línea AD | sobre su SMA 150 | — | bajo su SMA 150 |
+| Nuevos máximos / mínimos | más máximos | — | más mínimos |
+
+### Enviar a un grupo
+
+1. En Telegram, añade tu bot al grupo como miembro y escribe `/start` en el grupo.
+2. Antes de que pasen 24 horas: Actions → *Avisos por Telegram* → *Run workflow* → *buscar grupos*.
+   El bot te manda **solo a ti** el nombre y el Id de cada grupo en el que está (el Id empieza por `-`).
+3. Crea el secret `TELEGRAM_CHAT_ID_GRUPO` con ese Id (como en el paso 4 de abajo).
+4. Ya puedes elegir *grupo* o *yo y grupo* como destino.
+
+Si el grupo pasa a supergrupo, Telegram le cambia el Id: repite los pasos 2 y 3.
 
 ### Configurarlo (una sola vez)
 
