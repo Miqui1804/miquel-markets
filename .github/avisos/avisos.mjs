@@ -5,12 +5,15 @@
  *   node avisos.mjs caducidad   Avisa si algún bloque de datos no es del último día de mercado.
  *   node avisos.mjs mensaje     Envía el texto de la variable MENSAJE (vacío = mensaje de prueba).
  *   node avisos.mjs amplitud    Envía el resumen de amplitud NYSE de la última sesión frente a la anterior.
+ *   node avisos.mjs amplitud-nueva   Lo mismo, pero solo al grupo y solo si la fecha de la amplitud ha
+ *                               avanzado respecto a INDEX_ANTES (la web antes de la actualización).
  *   node avisos.mjs grupos      Te envía (solo a ti) los grupos en los que está el bot y su Id.
  *
  * Variables de entorno:
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   Secrets del repositorio. Si faltan, no se envía nada.
  *   TELEGRAM_CHAT_ID_GRUPO                 Secret con el Id del grupo (opcional).
  *   DESTINO                                yo (por defecto), grupo o «yo y grupo».
+ *   INDEX_ANTES                            Ruta del index.html anterior a la actualización (amplitud-nueva).
  *   TITULO                                 Título del cambio (el mensaje del commit).
  *   ENLACE                                 Enlace al detalle de la ejecución, para los errores.
  *   SIN_ENVIAR=1                           Solo escribe el mensaje en el registro (pull requests y pruebas).
@@ -335,12 +338,12 @@ const num = (v, dec = 0) =>
   (v < 0 ? '−' : '') + new Intl.NumberFormat('es-ES', { useGrouping: 'always', minimumFractionDigits: dec, maximumFractionDigits: dec }).format(Math.abs(v));
 const conSigno = (v) => (v > 0 ? '+' : '') + num(v);
 
-async function leerAmplitud() {
-  const html = await readFile(path.join(RAIZ, 'index.html'), 'utf8');
+function datosAmplitud(html) {
   const m = html.match(/const BREADTH=(\{.*?\});\n/);
   if (!m) throw new Error('no se encuentran los datos de amplitud (BREADTH) en index.html');
   return JSON.parse(m[1]);
 }
+const leerAmplitud = async (fichero = path.join(RAIZ, 'index.html')) => datosAmplitud(await readFile(fichero, 'utf8'));
 
 function resumenAmplitud(B) {
   const i = B.d.length - 1;
@@ -391,6 +394,31 @@ async function amplitud() {
   return (await enviar(resumenAmplitud(await leerAmplitud()))) ? 0 : 1;
 }
 
+/* Tras cada actualización de la web: el resumen va al grupo solo si hay una sesión de amplitud nueva */
+async function amplitudNueva() {
+  const B = await leerAmplitud();
+  const ahora = B.d[B.d.length - 1];
+  let antes;
+  try {
+    const A = await leerAmplitud(env.INDEX_ANTES);
+    antes = A.d[A.d.length - 1];
+  } catch {
+    // Mejor no enviar que repetir el resumen en el grupo
+    console.log('No se puede leer la web anterior a la actualización: no se envía el resumen al grupo.');
+    return 0;
+  }
+  if (antes >= ahora) {
+    console.log(`La amplitud sigue al ${corta(ahora)}: no se envía el resumen al grupo.`);
+    return 0;
+  }
+  if (!limpiar(env.TELEGRAM_CHAT_ID_GRUPO)) {
+    console.log('Sin el secret TELEGRAM_CHAT_ID_GRUPO: no se envía el resumen al grupo.');
+    return 0;
+  }
+  console.log(`Amplitud nueva: ${corta(antes)} → ${corta(ahora)}.`);
+  return (await enviar(resumenAmplitud(B), { a: [AL_GRUPO] })) ? 0 : 1;
+}
+
 /* Busca los grupos en los que está el bot y te los manda solo a ti: los registros de Actions pueden ser públicos
  * y no deben mostrar los Id. Telegram solo guarda los avisos de las últimas 24 horas. */
 async function grupos() {
@@ -433,10 +461,10 @@ async function grupos() {
   return (await enviar(texto, { a: [A_TI], privado: true })) ? 0 : 1;
 }
 
-const MODOS = { comprobar, caducidad, mensaje, amplitud, grupos };
+const MODOS = { comprobar, caducidad, mensaje, amplitud, 'amplitud-nueva': amplitudNueva, grupos };
 const modo = MODOS[process.argv[2]];
 if (!modo) {
-  console.error('Uso: node avisos.mjs comprobar | caducidad | mensaje | amplitud | grupos');
+  console.error('Uso: node avisos.mjs comprobar | caducidad | mensaje | amplitud | amplitud-nueva | grupos');
   process.exit(2);
 }
 modo().then(

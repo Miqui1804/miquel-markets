@@ -10,6 +10,8 @@ GitHub Actions (workflow **Avisos por Telegram**) avisa por Telegram:
 
 - **Cada actualización de la web:** comprueba en un navegador que la página carga sin errores y manda un resumen
   (título del cambio, semáforo, sentimiento y fecha de cada bloque de datos). Si la web queda rota, manda el error.
+  Si la actualización trae una sesión nueva de amplitud y la web está bien, manda además el **resumen de amplitud
+  al grupo** (solo si existe el secret `TELEGRAM_CHAT_ID_GRUPO`; ver *Enviar a un grupo*).
 - **Cada mañana, de lunes a sábado (10:23 UTC):** avisa si algún bloque de datos no es del último día de mercado.
   Los datos semanales (mercado, sectores, rotación) se comprueban los lunes. Si todo está al día, no manda nada.
 - **Si falla la compilación de la app** en `main`.

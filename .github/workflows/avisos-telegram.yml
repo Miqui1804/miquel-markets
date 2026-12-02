@@ -89,6 +89,18 @@ jobs:
           TITULO: ${{ github.event.head_commit.message }}
         run: node avisos.mjs comprobar
 
+      # Solo si la web ha pasado la comprobación anterior y la amplitud trae una sesión nueva
+      - name: Actualización · resumen de amplitud al grupo
+        if: github.event_name == 'push'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHAT_ID_GRUPO: ${{ secrets.TELEGRAM_CHAT_ID_GRUPO }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          git fetch --quiet --depth=1 origin "$ANTES" && git show "$ANTES:index.html" > "$RUNNER_TEMP/index-antes.html" || true
+          INDEX_ANTES="$RUNNER_TEMP/index-antes.html" node avisos.mjs amplitud-nueva
+
       - name: Cada mañana · ¿están los datos al día?
         if: github.event_name == 'schedule'
         env:
