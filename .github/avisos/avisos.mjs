@@ -4,9 +4,13 @@
  *   node avisos.mjs comprobar   Abre la web en un navegador, comprueba que funciona y avisa del resultado.
  *   node avisos.mjs caducidad   Avisa si algún bloque de datos no es del último día de mercado.
  *   node avisos.mjs mensaje     Envía el texto de la variable MENSAJE (vacío = mensaje de prueba).
+ *   node avisos.mjs amplitud    Envía el resumen de amplitud NYSE de la última sesión frente a la anterior.
+ *   node avisos.mjs grupos      Te envía (solo a ti) los grupos en los que está el bot y su Id.
  *
  * Variables de entorno:
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   Secrets del repositorio. Si faltan, no se envía nada.
+ *   TELEGRAM_CHAT_ID_GRUPO                 Secret con el Id del grupo (opcional).
+ *   DESTINO                                yo (por defecto), grupo o «yo y grupo».
  *   TITULO                                 Título del cambio (el mensaje del commit).
  *   ENLACE                                 Enlace al detalle de la ejecución, para los errores.
  *   SIN_ENVIAR=1                           Solo escribe el mensaje en el registro (pull requests y pruebas).
@@ -171,8 +175,9 @@ const limpiar = (v) => (v || '').trim().replace(/^["'`]+|["'`]+$/g, '').trim();
 const FORMA_TOKEN = /^\d{5,}:[A-Za-z0-9_-]{30,}$/;
 
 /* Explica qué le pasa a cada secret sin escribir nunca su valor (los registros de Actions son públicos) */
-function revisarSecrets(token, chat) {
+function revisarSecrets(token, chat, nombre = 'TELEGRAM_CHAT_ID') {
   const pistas = [];
+  const queDebeSer = nombre === 'TELEGRAM_CHAT_ID' ? 'tu Id numérico, el que te da @userinfobot' : 'el Id numérico del grupo (empieza por -), el que te da el modo «buscar grupos»';
   if (!FORMA_TOKEN.test(token)) {
     const por =
       /^-?\d+$/.test(token) ? 'son solo números: parece tu Id, no el token (¿secrets intercambiados?)'
@@ -183,38 +188,70 @@ function revisarSecrets(token, chat) {
     pistas.push(`TELEGRAM_BOT_TOKEN no tiene forma de token (${por}). Debe ser solo el token de @BotFather, del tipo 123456789:AAxx…, sin nada más.`);
   }
   if (FORMA_TOKEN.test(chat)) {
-    pistas.push('TELEGRAM_CHAT_ID contiene un token: debe ser tu Id numérico (¿secrets intercambiados?).');
+    pistas.push(`${nombre} contiene un token: debe ser ${queDebeSer} (¿secrets intercambiados?).`);
   } else if (/^@.*bot$/i.test(chat)) {
-    pistas.push('TELEGRAM_CHAT_ID es el nombre de un bot: un bot no puede escribirse a sí mismo. Debe ser tu Id numérico, el que te da @userinfobot.');
+    pistas.push(`${nombre} es el nombre de un bot: un bot no puede escribirse a sí mismo. Debe ser ${queDebeSer}.`);
   } else if (!/^-?\d+$/.test(chat) && !chat.startsWith('@')) {
-    pistas.push('TELEGRAM_CHAT_ID no es un número: debe ser tu Id numérico, el que te da @userinfobot.');
+    pistas.push(`${nombre} no es un número: debe ser ${queDebeSer}.`);
   }
   return pistas;
 }
 
-function explicarRechazo(estado, detalle) {
+function explicarRechazo(estado, detalle, nombre = 'TELEGRAM_CHAT_ID') {
   const d = (detalle || '').toLowerCase();
   if (estado === 404) return 'El token está mal escrito: revisa el secret TELEGRAM_BOT_TOKEN.';
   if (estado === 401) return 'El token no es válido o está revocado: copia el token actual de @BotFather en TELEGRAM_BOT_TOKEN.';
+  if (nombre !== 'TELEGRAM_CHAT_ID') {
+    if (d.includes('upgraded to a supergroup')) return `El grupo ha pasado a supergrupo y su Id ha cambiado: vuelve a buscarlo con «buscar grupos» y actualiza ${nombre}.`;
+    if (d.includes('chat not found')) return `Telegram no encuentra el grupo: revisa ${nombre} y que el bot siga en el grupo.`;
+    if (estado === 403) return 'El bot no puede escribir en el grupo: añádelo de nuevo como miembro (o dale permiso para enviar mensajes).';
+  }
   if (d.includes('chat not found')) return 'Telegram no encuentra ese chat: TELEGRAM_CHAT_ID debe ser tu Id numérico y tienes que haber pulsado Iniciar en tu bot.';
   if (d.includes("can't send messages to bots")) return 'TELEGRAM_CHAT_ID es el Id de un bot: debe ser tu Id personal.';
   if (estado === 403) return 'El bot no puede escribirte: abre tu bot en Telegram y pulsa Iniciar.';
   return '';
 }
 
-async function enviar(texto) {
-  console.log('----- mensaje -----\n' + texto + '\n-------------------');
+const tokenBot = () => limpiar(env.TELEGRAM_BOT_TOKEN).replace(/^bot(?=\d)/i, '');
+const A_TI = { secret: 'TELEGRAM_CHAT_ID', quien: 'a ti' };
+const AL_GRUPO = { secret: 'TELEGRAM_CHAT_ID_GRUPO', quien: 'al grupo' };
+
+/* A quién se envía según DESTINO: yo (por defecto), grupo o «yo y grupo» */
+function destinos() {
+  const d = limpiar(env.DESTINO).toLowerCase();
+  if (!d.includes('grupo')) return [A_TI];
+  return d.includes('yo') ? [A_TI, AL_GRUPO] : [AL_GRUPO];
+}
+
+/* privado: el texto no se escribe en el registro (por ejemplo, si lleva el Id de un grupo) */
+async function enviar(texto, { a = destinos(), privado = false } = {}) {
+  console.log(privado ? '----- mensaje (no se muestra en el registro) -----' : '----- mensaje -----\n' + texto + '\n-------------------');
+  const quienes = a.map((d) => d.quien).join(' y ');
   if (env.SIN_ENVIAR === '1') {
-    console.log('SIN_ENVIAR=1: no se envía.');
+    console.log(`SIN_ENVIAR=1: no se envía (iría ${quienes}).`);
     return true;
   }
-  const token = limpiar(env.TELEGRAM_BOT_TOKEN).replace(/^bot(?=\d)/i, '');
-  const chat = limpiar(env.TELEGRAM_CHAT_ID);
-  if (!token || !chat) {
+  const token = tokenBot();
+  if (!token || !limpiar(env.TELEGRAM_CHAT_ID)) {
     console.log('Avisos sin configurar: faltan los secrets TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID. No se envía nada.');
     return true;
   }
-  const pistas = revisarSecrets(token, chat);
+  let todo = true;
+  for (const d of a) {
+    const chat = limpiar(env[d.secret]);
+    if (!chat) {
+      console.error(`No se envía ${d.quien}: falta el secret ${d.secret}.`);
+      await enviarA(token, limpiar(env.TELEGRAM_CHAT_ID), `⚠️ Miquel Markets: no se ha enviado el mensaje ${d.quien} porque falta el secret ${d.secret}.`, A_TI);
+      todo = false;
+      continue;
+    }
+    todo = (await enviarA(token, chat, texto, d)) && todo;
+  }
+  return todo;
+}
+
+async function enviarA(token, chat, texto, d) {
+  const pistas = revisarSecrets(token, chat, d.secret);
   for (const p of pistas) console.error('Configuración: ' + p);
   if (!FORMA_TOKEN.test(token)) return false; // sin un token con forma de token no hay a dónde llamar
   try {
@@ -225,12 +262,12 @@ async function enviar(texto) {
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) {
-      console.error(`Telegram ha rechazado el mensaje (${r.status}): ${j.description || 'sin detalle'}`);
-      const ayuda = explicarRechazo(r.status, j.description);
+      console.error(`Telegram ha rechazado el mensaje ${d.quien} (${r.status}): ${j.description || 'sin detalle'}`);
+      const ayuda = explicarRechazo(r.status, j.description, d.secret);
       if (ayuda) console.error(ayuda);
       return false;
     }
-    console.log('Mensaje enviado por Telegram.');
+    console.log(`Mensaje enviado por Telegram ${d.quien}.`);
     return true;
   } catch {
     console.error('No se ha podido conectar con Telegram.');
@@ -291,17 +328,122 @@ async function mensaje() {
   return (await enviar(texto)) ? 0 : 1;
 }
 
-const MODOS = { comprobar, caducidad, mensaje };
+/* ---------- resumen de amplitud NYSE ---------- */
+/* Cada punto sigue la misma valoración que la web: verde a favor, naranja neutral (o en vigilancia), rojo en contra */
+const PUNTO = { v: '🟢', n: '🟠', r: '🔴' };
+const num = (v, dec = 0) =>
+  (v < 0 ? '−' : '') + new Intl.NumberFormat('es-ES', { useGrouping: 'always', minimumFractionDigits: dec, maximumFractionDigits: dec }).format(Math.abs(v));
+const conSigno = (v) => (v > 0 ? '+' : '') + num(v);
+
+async function leerAmplitud() {
+  const html = await readFile(path.join(RAIZ, 'index.html'), 'utf8');
+  const m = html.match(/const BREADTH=(\{.*?\});\n/);
+  if (!m) throw new Error('no se encuentran los datos de amplitud (BREADTH) en index.html');
+  return JSON.parse(m[1]);
+}
+
+function resumenAmplitud(B) {
+  const i = B.d.length - 1;
+  const j = i - 1;
+  const filas = [];
+  const fila = (punto, nombre, antes, ahora, estado) => filas.push(`${PUNTO[punto]} ${nombre}: ${antes} → ${ahora}${estado ? ' · ' + estado : ''}`);
+  const par = (k1, k2, n) => `${num(B[k1][n])} / ${num(B[k2][n])}`;
+
+  const netos = (n) => B.ad[n] - B.ad[n - 1];
+  fila(netos(i) > 0 ? 'v' : netos(i) < 0 ? 'r' : 'n', 'Avances netos', conSigno(netos(j)), conSigno(netos(i)));
+
+  const a = B.adn[i];
+  fila(a > 80 ? 'v' : a < 20 ? 'r' : 'n', 'ADn', num(B.adn[j], 1), num(a, 1), a > 80 ? 'Sobrecompra' : a < 20 ? 'Sobreventa' : 'Neutral');
+
+  // Por debajo de −100 la web lo pinta en naranja: zona en la que suelen llegar los rebotes
+  const m = B.mcc[i];
+  const mp = B.mcc[j];
+  const mcc =
+    m > -100 && mp <= -100 ? ['v', 'Cruza −100 al alza']
+    : m >= 0 ? ['v', mp < 0 ? 'Positivo · cruza al alza' : 'Positivo']
+    : m <= -100 ? ['n', 'Bajo −100']
+    : ['r', mp >= 0 ? 'Negativo · cruza a la baja' : 'Negativo'];
+  fila(mcc[0], 'McClelland', num(mp, 1), num(m, 1), mcc[1]);
+
+  const sobreHl = B.hl[i] >= B.ma[i];
+  fila(sobreHl ? 'v' : 'r', 'NH-NL acum. / media 50', par('hl', 'ma', j), par('hl', 'ma', i), sobreHl ? 'Sobre su media' : 'Bajo su media');
+
+  const sobreAd = B.ad[i] >= B.adma150[i];
+  fila(sobreAd ? 'v' : 'r', 'Línea AD / SMA 150', par('ad', 'adma150', j), par('ad', 'adma150', i), sobreAd ? 'Sobre su media' : 'Bajo su media');
+
+  if (B.nh && B.nl) {
+    const masMax = B.nh[i] >= B.nl[i];
+    fila(masMax ? 'v' : 'r', 'Nuevos máx. / mín.', par('nh', 'nl', j), par('nh', 'nl', i), masMax ? 'Más máximos' : 'Más mínimos');
+  }
+
+  return [
+    `📊 Amplitud NYSE · datos al ${corta(B.d[i])}`,
+    `(${corta(B.d[j]).slice(0, 5)} → ${corta(B.d[i]).slice(0, 5)})`,
+    '',
+    ...filas,
+    '',
+    '🟢 a favor · 🟠 neutral · 🔴 en contra',
+    WEB,
+  ].join('\n');
+}
+
+async function amplitud() {
+  return (await enviar(resumenAmplitud(await leerAmplitud()))) ? 0 : 1;
+}
+
+/* Busca los grupos en los que está el bot y te los manda solo a ti: los registros de Actions pueden ser públicos
+ * y no deben mostrar los Id. Telegram solo guarda los avisos de las últimas 24 horas. */
+async function grupos() {
+  const token = tokenBot();
+  if (!FORMA_TOKEN.test(token) || !limpiar(env.TELEGRAM_CHAT_ID)) {
+    console.error('Faltan los secrets TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID (o el token no tiene la forma correcta).');
+    return 1;
+  }
+  let j;
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${token}/getUpdates`);
+    j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) {
+      console.error(`Telegram ha rechazado la consulta (${r.status}): ${j.description || 'sin detalle'}`);
+      if (r.status === 409) console.error('El bot tiene un webhook activo y así no se pueden leer sus grupos.');
+      return 1;
+    }
+  } catch {
+    console.error('No se ha podido conectar con Telegram.');
+    return 1;
+  }
+  const vistos = new Map();
+  const migrados = new Set();
+  for (const u of j.result || []) {
+    for (const c of [u.message?.chat, u.edited_message?.chat, u.my_chat_member?.chat]) {
+      if (c && (c.type === 'group' || c.type === 'supergroup')) vistos.set(c.id, c.title || '(sin nombre)');
+    }
+    if (u.message?.migrate_to_chat_id) migrados.add(u.message.chat.id); // el grupo pasó a supergrupo: vale el Id nuevo
+  }
+  for (const id of migrados) vistos.delete(id);
+  console.log(`Grupos encontrados: ${vistos.size}`);
+  const texto = vistos.size
+    ? [
+        '👥 Grupos en los que está el bot:',
+        ...[...vistos].map(([id, titulo]) => `• ${titulo}: ${id}`),
+        '',
+        'Copia el Id del grupo (con el signo - delante) en el secret TELEGRAM_CHAT_ID_GRUPO del repositorio.',
+      ].join('\n')
+    : '👥 No encuentro ningún grupo. Añade el bot al grupo, escribe /start en el grupo y vuelve a lanzar «buscar grupos» antes de 24 horas.';
+  return (await enviar(texto, { a: [A_TI], privado: true })) ? 0 : 1;
+}
+
+const MODOS = { comprobar, caducidad, mensaje, amplitud, grupos };
 const modo = MODOS[process.argv[2]];
 if (!modo) {
-  console.error('Uso: node avisos.mjs comprobar | caducidad | mensaje');
+  console.error('Uso: node avisos.mjs comprobar | caducidad | mensaje | amplitud | grupos');
   process.exit(2);
 }
 modo().then(
   (codigo) => process.exit(codigo),
   async (e) => {
     console.error(e);
-    await enviar(['❌ Miquel Markets: no se ha podido comprobar la web', String((e && e.message) || e).slice(0, 300), env.ENLACE ? 'Detalle: ' + env.ENLACE : ''].filter(Boolean).join('\n'));
+    await enviar(['❌ Miquel Markets: no se ha podido comprobar la web', String((e && e.message) || e).slice(0, 300), env.ENLACE ? 'Detalle: ' + env.ENLACE : ''].filter(Boolean).join('\n'), { a: [A_TI] });
     process.exit(1);
   },
 );

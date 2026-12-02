@@ -2,7 +2,8 @@
 #  - cada vez que se actualiza la web en main: comprueba que carga bien y avisa del resultado;
 #  - cada mañana de lunes a sábado: avisa si los datos no son del último día de mercado;
 #  - si falla la compilación de la app en main;
-#  - a mano (Run workflow) o desde un agente: envía el texto que se le pase.
+#  - a mano (Run workflow) o desde un agente: envía el texto que se le pase, el resumen de amplitud
+#    o (solo a ti) los grupos en los que está el bot; a ti, al grupo o a los dos.
 # En los pull requests solo comprueba la web, sin enviar nada.
 name: Avisos por Telegram
 
@@ -26,10 +27,20 @@ on:
     types: [completed]
   workflow_dispatch:
     inputs:
+      que:
+        description: 'Qué enviar'
+        type: choice
+        options: ['texto', 'resumen de amplitud', 'buscar grupos']
+        default: 'texto'
       mensaje:
-        description: 'Texto a enviar por Telegram (vacío = mensaje de prueba)'
+        description: 'Texto a enviar por Telegram (solo para «texto»; vacío = mensaje de prueba)'
         required: false
         default: ''
+      destino:
+        description: 'A quién (el grupo necesita el secret TELEGRAM_CHAT_ID_GRUPO)'
+        type: choice
+        options: ['yo', 'grupo', 'yo y grupo']
+        default: 'yo'
 
 permissions:
   contents: read
@@ -100,5 +111,13 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHAT_ID_GRUPO: ${{ secrets.TELEGRAM_CHAT_ID_GRUPO }}
           MENSAJE: ${{ inputs.mensaje }}
-        run: node avisos.mjs mensaje
+          DESTINO: ${{ inputs.destino }}
+          QUE: ${{ inputs.que }}
+        run: |
+          case "$QUE" in
+            'resumen de amplitud') node avisos.mjs amplitud ;;
+            'buscar grupos') node avisos.mjs grupos ;;
+            *) node avisos.mjs mensaje ;;
+          esac
