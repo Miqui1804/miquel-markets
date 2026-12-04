@@ -14,10 +14,14 @@ GitHub Actions (workflow **Avisos por Telegram**) avisa por Telegram:
   al grupo** (solo si existe el secret `TELEGRAM_CHAT_ID_GRUPO`; ver *Enviar a un grupo*).
 - **Cada mañana, de lunes a sábado (10:23 UTC):** avisa si algún bloque de datos no es del último día de mercado.
   Los datos semanales (mercado, sectores, rotación) se comprueban los lunes. Si todo está al día, no manda nada.
+- **Cada domingo (10:47 UTC, 11:47 en invierno):** manda al grupo el **resumen semanal**: semáforo (y el de la
+  semana anterior), qué entra y qué sale el lunes en cada sistema, rotación estacional, cobertura €/$ y los tres
+  sectores e industrias más fuertes de la semana. Si el semáforo no es aún de la última semana de mercado, no lo
+  manda al grupo y te avisa a ti para que lo lances a mano cuando actualices los datos.
 - **Si falla la compilación de la app** en `main`.
 - **A mano o desde un agente:** Actions → *Avisos por Telegram* → *Run workflow*. Se elige:
   - **Qué enviar:** *texto* (el que escribas; vacío envía un mensaje de prueba), *resumen de amplitud*
-    (última sesión frente a la anterior) o *buscar grupos* (ver abajo).
+    (última sesión frente a la anterior), *resumen semanal* o *buscar grupos* (ver abajo).
   - **Destino:** *yo*, *grupo* o *yo y grupo*.
 
 El resumen de amplitud lleva delante de cada indicador un punto con la misma valoración que la web

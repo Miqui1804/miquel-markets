@@ -1,9 +1,10 @@
 # Avisos por Telegram (ver README.md):
 #  - cada vez que se actualiza la web en main: comprueba que carga bien y avisa del resultado;
 #  - cada mañana de lunes a sábado: avisa si los datos no son del último día de mercado;
+#  - cada domingo: resumen semanal al grupo (semáforo, sistemas, cobertura €/$ y sectores más fuertes);
 #  - si falla la compilación de la app en main;
-#  - a mano (Run workflow) o desde un agente: envía el texto que se le pase, el resumen de amplitud
-#    o (solo a ti) los grupos en los que está el bot; a ti, al grupo o a los dos.
+#  - a mano (Run workflow) o desde un agente: envía el texto que se le pase, el resumen de amplitud,
+#    el resumen semanal o (solo a ti) los grupos en los que está el bot; a ti, al grupo o a los dos.
 # En los pull requests solo comprueba la web, sin enviar nada.
 name: Avisos por Telegram
 
@@ -22,6 +23,8 @@ on:
   schedule:
     # 10:23 UTC = 11:23 en invierno y 12:23 en verano (hora peninsular). Cambia la hora aquí si hace falta.
     - cron: '23 10 * * 1-6'
+    # Domingo 10:47 UTC = 11:47 en invierno y 12:47 en verano: resumen semanal al grupo
+    - cron: '47 10 * * 0'
   workflow_run:
     workflows: ['App móvil']
     types: [completed]
@@ -30,7 +33,7 @@ on:
       que:
         description: 'Qué enviar'
         type: choice
-        options: ['texto', 'resumen de amplitud', 'buscar grupos']
+        options: ['texto', 'resumen de amplitud', 'resumen semanal', 'buscar grupos']
         default: 'texto'
       mensaje:
         description: 'Texto a enviar por Telegram (solo para «texto»; vacío = mensaje de prueba)'
@@ -69,7 +72,9 @@ jobs:
           cache-dependency-path: .github/avisos/package-lock.json
 
       - name: Navegador para comprobar la web
-        if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule'
+        if: >-
+          github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'schedule' ||
+          (github.event_name == 'workflow_dispatch' && inputs.que == 'resumen semanal')
         run: |
           npm ci
           npx playwright install --with-deps --only-shell chromium
@@ -79,7 +84,9 @@ jobs:
         env:
           SIN_ENVIAR: '1'
           TITULO: ${{ github.event.pull_request.title }}
-        run: node avisos.mjs comprobar
+        run: |
+          node avisos.mjs comprobar
+          node avisos.mjs semanal
 
       - name: Actualización · comprobar la web y avisar
         if: github.event_name == 'push'
@@ -102,11 +109,20 @@ jobs:
           INDEX_ANTES="$RUNNER_TEMP/index-antes.html" node avisos.mjs amplitud-nueva
 
       - name: Cada mañana · ¿están los datos al día?
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' && github.event.schedule == '23 10 * * 1-6'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node avisos.mjs caducidad
+
+      # Solo al grupo y solo si el semáforo ya es de la última semana; si no, te avisa a ti
+      - name: Domingo · resumen semanal al grupo
+        if: github.event_name == 'schedule' && github.event.schedule == '47 10 * * 0'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHAT_ID_GRUPO: ${{ secrets.TELEGRAM_CHAT_ID_GRUPO }}
+        run: node avisos.mjs semanal-grupo
 
       - name: App · avisar de que ha fallado la compilación
         if: github.event_name == 'workflow_run'
@@ -130,6 +146,7 @@ jobs:
         run: |
           case "$QUE" in
             'resumen de amplitud') node avisos.mjs amplitud ;;
+            'resumen semanal') node avisos.mjs semanal ;;
             'buscar grupos') node avisos.mjs grupos ;;
             *) node avisos.mjs mensaje ;;
           esac
