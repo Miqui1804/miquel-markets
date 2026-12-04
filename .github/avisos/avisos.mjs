@@ -8,6 +8,9 @@
  *   node avisos.mjs amplitud-nueva   Lo mismo, pero solo al grupo y solo si la fecha de la amplitud ha
  *                               avanzado respecto a INDEX_ANTES (la web antes de la actualización).
  *   node avisos.mjs grupos      Te envía (solo a ti) los grupos en los que está el bot y su Id.
+ *   node avisos.mjs semanal     Envía el resumen de la semana: semáforo, sistemas, cobertura €/$ y sectores más fuertes.
+ *   node avisos.mjs semanal-grupo   Lo mismo, solo al grupo y solo si el semáforo ya es de la última semana;
+ *                               si no, te avisa a ti de que no se ha enviado.
  *
  * Variables de entorno:
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   Secrets del repositorio. Si faltan, no se envía nada.
@@ -85,7 +88,7 @@ function servir() {
   return new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv)));
 }
 
-async function leerWeb() {
+async function leerWeb(extraer = null) {
   const { chromium } = await import('playwright');
   const srv = await servir();
   const navegador = await chromium.launch();
@@ -125,7 +128,8 @@ async function leerWeb() {
         graficos: window.Chart ? Object.keys(window.Chart.instances || {}).length : 0,
       };
     });
-    return { errores, ...datos };
+    const extra = extraer ? await pag.evaluate(extraer) : {};
+    return { errores, ...datos, ...extra };
   } finally {
     await navegador.close();
     srv.close();
@@ -461,10 +465,128 @@ async function grupos() {
   return (await enviar(texto, { a: [A_TI], privado: true })) ? 0 : 1;
 }
 
-const MODOS = { comprobar, caducidad, mensaje, amplitud, 'amplitud-nueva': amplitudNueva, grupos };
+/* ---------- resumen semanal ---------- */
+/* Se lee de la web ya cargada, para contar exactamente lo mismo que muestra */
+function extraerSemana() {
+  /* eslint-disable no-undef */
+  const leer = (f) => { try { return f(); } catch { return null; } };
+  const nombre = (d) => leer(() => nombreTk(d)) || '';
+  const pos = (lista) => (lista || []).map((d) => ({ tk: d[0], nombre: nombre(d), estado: d[5] ?? null, venta: d[7] || null, ret: d[4] }));
+  return {
+    semana: leer(() => MARKET.weeks.slice(-2)),
+    expo: leer(() => MARKET.expo),
+    sistemas: [
+      { clave: 'octo', nombre: 'Octomomentum', pos: pos(leer(() => POS_OCTO)) },
+      { clave: 'f4', nombre: 'Fantastic 4', pos: pos(leer(() => POS_F4)) },
+      { clave: 'sam', nombre: '7 Samurai', pos: pos(leer(() => POS_SAM)) },
+    ].filter((x) => x.pos.length),
+    panico: leer(() => ({ activo: !!PANICO.activo, hecho: PANICO.hecho || null, sis: (PANICO.sis || []).map((x) => x[0]) })),
+    rotacion: leer(() => ({ actual: ROTACION.actual, ultimaOp: ROTACION.ultimaOp, activo: ROTACION.actual ? (ROTACION.ucits[ROTACION.actual.tk] || {}).activo : null })),
+    cobertura: leer(() => ({ asof: COBERTURA.asof, cubierto: COBERTURA.cubierto, cop: COBERTURA.cop, copPrev: COBERTURA.copPrev, eurusd: COBERTURA.eurusd })),
+    sectores: leer(() => ({ asof: SECTORES.asof, s: SECTORES.s.map((x) => [x.name, x.w1]), i: SECTORES.i.filter((x) => x.n >= 5).map((x) => [x.name, x.w1]) })),
+  };
+}
+
+const ZONA = { V: ['🟢', 'VERDE'], A: ['🟠', 'ÁMBAR'], R: ['🔴', 'ROJO'] };
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const pct = (v, dec = 2) => (v > 0 ? '+' : '') + num(v, dec) + ' %';
+const diaMes = (s) => (s || '').slice(0, 5); // «23/11/2026» → «23/11»
+const isoACorta = (s) => (esFecha(s) ? corta(s).slice(0, 5) : s);
+
+function lineaSistema(sis, panico) {
+  const abiertas = sis.pos.filter((p) => p.estado !== 3);
+  const entran = sis.pos.filter((p) => p.estado === 2).map((p) => p.tk);
+  const salen = sis.pos.filter((p) => p.estado === 1).map((p) => p.tk);
+  if (!abiertas.length) {
+    const desde = sis.pos.map((p) => p.venta).filter(Boolean).sort((a, b) => a.split('/').reverse().join('').localeCompare(b.split('/').reverse().join(''))).pop();
+    const porPanico = panico && panico.activo && panico.sis.includes(sis.clave);
+    return `• ${sis.nombre}: en liquidez${desde ? ' desde el ' + diaMes(desde) : ''}${porPanico ? ' (botón del pánico)' : ''}`;
+  }
+  const quedan = abiertas.length - salen.length;
+  const cambios = [entran.length ? `entran ${entran.join(', ')}` : '', salen.length ? `salen ${salen.join(', ')}` : ''].filter(Boolean);
+  if (!cambios.length) return `• ${sis.nombre}: sin cambios · ${quedan} posiciones`;
+  return `• ${sis.nombre}: el lunes ${cambios.join(' y ')} · ${quedan ? `quedan ${quedan} posiciones` : 'pasa a liquidez'}`;
+}
+
+function lineaRotacion(r) {
+  if (!r) return null;
+  if (r.actual) return `• Rotación estacional: en ${r.actual.tk}${r.activo ? ' (' + r.activo.toLowerCase() + ')' : ''} desde el ${isoACorta(r.actual.entrada)} · ${pct(r.actual.ret)}`;
+  const u = r.ultimaOp;
+  if (u && u.motivo && u.motivo !== 'Rotación') return `• Rotación estacional: en liquidez (saltó el stop en ${u.tk} el ${isoACorta(u.sal)})`;
+  return '• Rotación estacional: en liquidez';
+}
+
+function resumenSemanal(w) {
+  const [antes, ahora] = w.semana.length > 1 ? w.semana : [null, w.semana[0]];
+  const [fecha, puntos, zona] = ahora;
+  const [color, texto] = ZONA[zona] || ['⚪', zona];
+  const lineas = [`🗓️ Resumen semanal · semana al ${corta(fecha)}`, ''];
+
+  lineas.push(`🚦 Semáforo: ${color} ${texto} · renta variable ${w.expo ? w.expo[zona] : '?'} %`);
+  const previa = antes ? ` · semana anterior ${(ZONA[antes[2]] || ['⚪'])[0]} ${(ZONA[antes[2]] || [, antes[2]])[1]} (${num(antes[1], 1)})` : '';
+  lineas.push(`Puntuación ${num(puntos, 1)}${previa}`, '');
+
+  lineas.push('📈 Sistemas');
+  for (const sis of w.sistemas) lineas.push(lineaSistema(sis, w.panico));
+  const rot = lineaRotacion(w.rotacion);
+  if (rot) lineas.push(rot);
+  lineas.push('');
+
+  const c = w.cobertura;
+  if (c) {
+    const mes = /^\d{4}-\d{2}$/.test(c.asof) ? MESES[+c.asof.slice(5, 7) - 1] : c.asof;
+    lineas.push(`💶 Cobertura €/$: ${c.cubierto ? 'con cobertura' : 'sin cobertura'} · Coppock ${num(c.cop, 2)} (mes anterior ${num(c.copPrev, 2)}) · EUR/USD ${num(c.eurusd, 4)} · cierre de ${mes}`, '');
+  }
+
+  const sc = w.sectores;
+  if (sc && sc.s.length) {
+    const top = (lista, n) => [...lista].sort((a, b) => b[1] - a[1]).slice(0, n);
+    lineas.push(`🔥 Sectores más fuertes de la semana (datos al ${isoACorta(sc.asof)})`);
+    top(sc.s, 3).forEach(([n, v], k) => lineas.push(`${k + 1}. ${n} ${pct(v)}`));
+    if (sc.i.length) lineas.push('Industrias: ' + top(sc.i, 3).map(([n, v]) => `${n} ${pct(v)}`).join(' · '));
+    lineas.push('');
+  }
+  lineas.push(WEB);
+  return lineas.join('\n');
+}
+
+async function leerSemana() {
+  const web = await leerWebConReintento();
+  const { errores } = revisar(web);
+  if (errores.length) throw new Error('la web tiene errores y el resumen semanal no sería fiable: ' + errores.join(' · '));
+  const w = await leerWeb(extraerSemana);
+  if (!w.semana || !w.semana.length) throw new Error('no se puede leer el semáforo semanal (MARKET.weeks)');
+  return w;
+}
+
+async function semanal() {
+  return (await enviar(resumenSemanal(await leerSemana()))) ? 0 : 1;
+}
+
+/* Programado el domingo: al grupo solo si el semáforo ya es de la última semana de mercado */
+async function semanalGrupo() {
+  const w = await leerSemana();
+  const fecha = w.semana[w.semana.length - 1][0];
+  const d = hoy();
+  while (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() - 1); // último viernes
+  if (!haySesion(d)) d.setTime(ultimaSesionAntesDe(d).getTime()); // viernes festivo: la sesión anterior
+  const esperada = iso(d);
+  const texto = resumenSemanal(w);
+  if (fecha < esperada) {
+    console.log(`El semáforo es del ${corta(fecha)} y la última semana cerró el ${corta(esperada)}: no se envía al grupo.`);
+    return (await enviar(`⚠️ Miquel Markets: no he enviado el resumen semanal al grupo porque el semáforo sigue al ${corta(fecha)} (la semana cerró el ${corta(esperada)}). Actualiza los datos y lánzalo a mano: Actions → Avisos por Telegram → Run workflow → «resumen semanal».`, { a: [A_TI] })) ? 0 : 1;
+  }
+  if (!limpiar(env.TELEGRAM_CHAT_ID_GRUPO)) {
+    console.log('Sin el secret TELEGRAM_CHAT_ID_GRUPO: no se envía el resumen semanal al grupo.');
+    return 0;
+  }
+  return (await enviar(texto, { a: [AL_GRUPO] })) ? 0 : 1;
+}
+
+const MODOS = { comprobar, caducidad, mensaje, amplitud, 'amplitud-nueva': amplitudNueva, grupos, semanal, 'semanal-grupo': semanalGrupo };
 const modo = MODOS[process.argv[2]];
 if (!modo) {
-  console.error('Uso: node avisos.mjs comprobar | caducidad | mensaje | amplitud | amplitud-nueva | grupos');
+  console.error('Uso: node avisos.mjs comprobar | caducidad | mensaje | amplitud | amplitud-nueva | grupos | semanal | semanal-grupo');
   process.exit(2);
 }
 modo().then(
