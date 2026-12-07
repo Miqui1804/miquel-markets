@@ -577,6 +577,10 @@ html{scroll-padding-top:calc(64px + var(--cinta-h,0px) + env(safe-area-inset-top
 .mm-brillo,.mm-pulso{display:none}.mm-toro{transition:none}
 .hero-nav a::after{display:none}
 }
+/* ====== Mercado: fecha del último dato en cada tarjeta de filtros ====== */
+.br-head .t small.mk-fecha{display:block;margin:5px 0 0;font-family:'JetBrains Mono';font-size:.66rem;font-weight:500;letter-spacing:.03em;color:var(--muted)}
+.mk-fecha::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gold);margin-right:6px;vertical-align:1px}
+.mk-fecha.ok::before{background:var(--green);box-shadow:0 0 6px var(--green)}
 </style>
 </head>
 <body>
@@ -2583,6 +2587,20 @@ document.querySelectorAll('.big').forEach(function(el){obs.observe(el);});
 }
 }catch(e){}
 })();
+</script>
+<script>
+/* ====== Mercado: fecha del último dato en cada tarjeta de filtros (punto verde si es de la última sesión) ====== */
+(function(){try{
+if(typeof MARKET==='undefined')return;
+var f=function(s){return s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(2,4);};
+[['mkGc','gc'],['mkFlujo','flujo'],['mkMacd','macd'],['mkCop','cop'],['mkRatio','ratio'],['mkAgo','ago']].forEach(function(p){
+var cv=document.getElementById(p[0]),serie=MARKET[p[1]],d=serie&&serie.d;
+if(!cv||!d||!d.length)return;
+var t=cv.closest('.mk-card')&&cv.closest('.mk-card').querySelector('.br-head .t');if(!t)return;
+var u=String(d[d.length-1]),el=document.createElement('small');
+el.className='mk-fecha'+(MARKET.asof&&u>=MARKET.asof?' ok':'');el.textContent='Último dato '+f(u);t.appendChild(el);
+});
+}catch(e){}})();
 </script>
 </body>
 </html>
