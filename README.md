@@ -46,6 +46,12 @@ El resumen de amplitud lleva delante de cada indicador un punto con la misma val
 
 Si el grupo pasa a supergrupo, Telegram le cambia el Id: repite los pasos 2 y 3.
 
+**Grupo con temas.** Los mensajes al grupo van al tema cuyo número esté en `TELEGRAM_TEMA_GRUPO`
+(variable del repositorio en Settings → Secrets and variables → Actions → *Variables*, o el valor por defecto
+escrito en `.github/workflows/avisos-telegram.yml`). Sin número, van a *General*. Para saber el número,
+escribe `/start@MiquelMarkets_bot` dentro del tema y lanza *buscar grupos*: el registro y el mensaje que
+te llega muestran cada tema con su número. También sale en el enlace del tema: `t.me/c/…/NÚMERO`.
+
 ### Configurarlo (una sola vez)
 
 1. En Telegram, abre **@BotFather**, escribe `/newbot` y sigue los pasos. Te dará un *token*.

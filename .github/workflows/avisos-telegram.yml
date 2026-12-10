@@ -96,6 +96,7 @@ jobs:
           TITULO: ${{ github.event.head_commit.message }}
         run: node avisos.mjs comprobar
 
+      # Los mensajes al grupo van al tema «Market Timing» (433); la variable TELEGRAM_TEMA_GRUPO lo cambia
       # Solo si la web ha pasado la comprobación anterior y la amplitud trae una sesión nueva
       - name: Actualización · resumen de amplitud al grupo
         if: github.event_name == 'push'
@@ -103,6 +104,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_CHAT_ID_GRUPO: ${{ secrets.TELEGRAM_CHAT_ID_GRUPO }}
+          TELEGRAM_TEMA_GRUPO: ${{ vars.TELEGRAM_TEMA_GRUPO || '433' }}
           ANTES: ${{ github.event.before }}
         run: |
           git fetch --quiet --depth=1 origin "$ANTES" && git show "$ANTES:index.html" > "$RUNNER_TEMP/index-antes.html" || true
@@ -122,6 +124,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_CHAT_ID_GRUPO: ${{ secrets.TELEGRAM_CHAT_ID_GRUPO }}
+          TELEGRAM_TEMA_GRUPO: ${{ vars.TELEGRAM_TEMA_GRUPO || '433' }}
         run: node avisos.mjs semanal-grupo
 
       - name: App · avisar de que ha fallado la compilación
@@ -140,6 +143,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_CHAT_ID_GRUPO: ${{ secrets.TELEGRAM_CHAT_ID_GRUPO }}
+          TELEGRAM_TEMA_GRUPO: ${{ vars.TELEGRAM_TEMA_GRUPO || '433' }}
           MENSAJE: ${{ inputs.mensaje }}
           DESTINO: ${{ inputs.destino }}
           QUE: ${{ inputs.que }}
