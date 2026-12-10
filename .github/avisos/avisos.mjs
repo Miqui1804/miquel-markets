@@ -211,6 +211,7 @@ function explicarRechazo(estado, detalle, nombre = 'TELEGRAM_CHAT_ID') {
   if (nombre !== 'TELEGRAM_CHAT_ID') {
     if (d.includes('upgraded to a supergroup')) return `El grupo ha pasado a supergrupo y su Id ha cambiado: vuelve a buscarlo con «buscar grupos» y actualiza ${nombre}.`;
     if (d.includes('chat not found')) return `Telegram no encuentra el grupo: revisa ${nombre} y que el bot siga en el grupo.`;
+    if (d.includes('thread not found') || d.includes('topic')) return 'Telegram no encuentra el tema del grupo: revisa TELEGRAM_TEMA_GRUPO (búscalo con «buscar grupos») o déjalo vacío para escribir en General.';
     if (estado === 403) return 'El bot no puede escribir en el grupo: añádelo de nuevo como miembro (o dale permiso para enviar mensajes).';
   }
   if (d.includes('chat not found')) return 'Telegram no encuentra ese chat: TELEGRAM_CHAT_ID debe ser tu Id numérico y tienes que haber pulsado Iniciar en tu bot.';
@@ -222,6 +223,17 @@ function explicarRechazo(estado, detalle, nombre = 'TELEGRAM_CHAT_ID') {
 const tokenBot = () => limpiar(env.TELEGRAM_BOT_TOKEN).replace(/^bot(?=\d)/i, '');
 const A_TI = { secret: 'TELEGRAM_CHAT_ID', quien: 'a ti' };
 const AL_GRUPO = { secret: 'TELEGRAM_CHAT_ID_GRUPO', quien: 'al grupo' };
+
+/* En un grupo con temas, el número del tema donde escribir (por ejemplo «Market timing»). Vacío: General */
+function temaGrupo() {
+  const t = limpiar(env.TELEGRAM_TEMA_GRUPO);
+  if (!t) return null;
+  if (!/^\d+$/.test(t)) {
+    console.error('TELEGRAM_TEMA_GRUPO no es un número: se escribe en General.');
+    return null;
+  }
+  return Number(t) > 1 ? Number(t) : null; // el 1 es General
+}
 
 /* A quién se envía según DESTINO: yo (por defecto), grupo o «yo y grupo» */
 function destinos() {
@@ -265,7 +277,12 @@ async function enviarA(token, chat, texto, d) {
     const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ chat_id: chat, text: texto.slice(0, 4000), link_preview_options: { is_disabled: true } }),
+      body: JSON.stringify({
+        chat_id: chat,
+        ...(d === AL_GRUPO && temaGrupo() ? { message_thread_id: temaGrupo() } : {}),
+        text: texto.slice(0, 4000),
+        link_preview_options: { is_disabled: true },
+      }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) {
@@ -274,7 +291,7 @@ async function enviarA(token, chat, texto, d) {
       if (ayuda) console.error(ayuda);
       return false;
     }
-    console.log(`Mensaje enviado por Telegram ${d.quien}.`);
+    console.log(`Mensaje enviado por Telegram ${d.quien}${d === AL_GRUPO && temaGrupo() ? ` (tema ${temaGrupo()})` : ''}.`);
     return true;
   } catch {
     console.error('No se ha podido conectar con Telegram.');
@@ -446,20 +463,31 @@ async function grupos() {
   }
   const vistos = new Map();
   const migrados = new Set();
+  const temas = new Map(); // número del tema → nombre, en grupos con temas
   for (const u of j.result || []) {
     for (const c of [u.message?.chat, u.edited_message?.chat, u.my_chat_member?.chat]) {
       if (c && (c.type === 'group' || c.type === 'supergroup')) vistos.set(c.id, c.title || '(sin nombre)');
     }
     if (u.message?.migrate_to_chat_id) migrados.add(u.message.chat.id); // el grupo pasó a supergrupo: vale el Id nuevo
+    const m = u.message || u.edited_message;
+    if (m?.is_topic_message && m.message_thread_id) {
+      const nombre = m.forum_topic_created?.name || m.reply_to_message?.forum_topic_created?.name || m.forum_topic_edited?.name;
+      if (nombre || !temas.has(m.message_thread_id)) temas.set(m.message_thread_id, nombre || '(nombre no visible)');
+    }
   }
   for (const id of migrados) vistos.delete(id);
   console.log(`Grupos encontrados: ${vistos.size}`);
+  /* El número de un tema no sirve sin el Id del grupo y el token: se puede mostrar en el registro */
+  console.log(temas.size ? 'Temas encontrados:\n' + [...temas].map(([n, t]) => `  «${t}»: ${n}`).join('\n') : 'Temas encontrados: 0');
   const texto = vistos.size
     ? [
         '👥 Grupos en los que está el bot:',
         ...[...vistos].map(([id, titulo]) => `• ${titulo}: ${id}`),
         '',
         'Copia el Id del grupo (con el signo - delante) en el secret TELEGRAM_CHAT_ID_GRUPO del repositorio.',
+        ...(temas.size
+          ? ['', '🗂 Temas:', ...[...temas].map(([n, t]) => `• ${t}: ${n}`), '', 'Para escribir en un tema, pon su número en la variable TELEGRAM_TEMA_GRUPO.']
+          : []),
       ].join('\n')
     : '👥 No encuentro ningún grupo. Añade el bot al grupo, escribe /start en el grupo y vuelve a lanzar «buscar grupos» antes de 24 horas.';
   return (await enviar(texto, { a: [A_TI], privado: true })) ? 0 : 1;
