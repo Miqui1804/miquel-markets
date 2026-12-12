@@ -591,7 +591,39 @@ async function semanal() {
   return (await enviar(resumenSemanal(await leerSemana()))) ? 0 : 1;
 }
 
-/* Programado el domingo: al grupo solo si el semáforo ya es de la última semana de mercado */
+/* Fecha de la última semana del semáforo, leída del texto de index.html */
+function semanaSemaforo(html) {
+  const linea = (html.match(/const MARKET=(.*)\n/) || [])[1] || '';
+  const k = linea.indexOf('"weeks":[');
+  if (k < 0) throw new Error('no se encuentra el semáforo semanal (MARKET.weeks) en index.html');
+  const fechas = linea.slice(k, linea.indexOf(']]', k)).match(/\d{4}-\d{2}-\d{2}/g);
+  return fechas ? fechas[fechas.length - 1] : null;
+}
+
+/* Tras cada actualización de la web: el resumen semanal va al grupo cuando el semáforo trae una semana nueva */
+async function semanalNueva() {
+  const ahora = semanaSemaforo(await readFile(path.join(RAIZ, 'index.html'), 'utf8'));
+  let antes;
+  try {
+    antes = semanaSemaforo(await readFile(env.INDEX_ANTES, 'utf8'));
+  } catch {
+    // Mejor no enviar que repetir el resumen en el grupo
+    console.log('No se puede leer la web anterior a la actualización: no se envía el resumen semanal al grupo.');
+    return 0;
+  }
+  if (!ahora || !antes || antes >= ahora) {
+    console.log(`El semáforo sigue en la semana del ${corta(ahora || '')}: no se envía el resumen semanal al grupo.`);
+    return 0;
+  }
+  if (!limpiar(env.TELEGRAM_CHAT_ID_GRUPO)) {
+    console.log('Sin el secret TELEGRAM_CHAT_ID_GRUPO: no se envía el resumen semanal al grupo.');
+    return 0;
+  }
+  console.log(`Semáforo nuevo: ${corta(antes)} → ${corta(ahora)}.`);
+  return (await enviar(resumenSemanal(await leerSemana()), { a: [AL_GRUPO] })) ? 0 : 1;
+}
+
+/* Programado el domingo: el resumen ya salió al grupo al actualizar el semáforo; si sigue sin actualizar, te avisa a ti */
 async function semanalGrupo() {
   const w = await leerSemana();
   const fecha = w.semana[w.semana.length - 1][0];
@@ -599,22 +631,18 @@ async function semanalGrupo() {
   while (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() - 1); // último viernes
   if (!haySesion(d)) d.setTime(ultimaSesionAntesDe(d).getTime()); // viernes festivo: la sesión anterior
   const esperada = iso(d);
-  const texto = resumenSemanal(w);
   if (fecha < esperada) {
     console.log(`El semáforo es del ${corta(fecha)} y la última semana cerró el ${corta(esperada)}: no se envía al grupo.`);
     return (await enviar(`⚠️ Miquel Markets: no he enviado el resumen semanal al grupo porque el semáforo sigue al ${corta(fecha)} (la semana cerró el ${corta(esperada)}). Actualiza los datos y lánzalo a mano: Actions → Avisos por Telegram → Run workflow → «resumen semanal».`, { a: [A_TI] })) ? 0 : 1;
   }
-  if (!limpiar(env.TELEGRAM_CHAT_ID_GRUPO)) {
-    console.log('Sin el secret TELEGRAM_CHAT_ID_GRUPO: no se envía el resumen semanal al grupo.');
-    return 0;
-  }
-  return (await enviar(texto, { a: [AL_GRUPO] })) ? 0 : 1;
+  console.log(`El semáforo ya es de la semana del ${corta(fecha)}: el resumen salió al grupo al actualizarlo.`);
+  return 0;
 }
 
-const MODOS = { comprobar, caducidad, mensaje, amplitud, 'amplitud-nueva': amplitudNueva, grupos, semanal, 'semanal-grupo': semanalGrupo };
+const MODOS = { comprobar, caducidad, mensaje, amplitud, 'amplitud-nueva': amplitudNueva, grupos, semanal, 'semanal-nueva': semanalNueva, 'semanal-grupo': semanalGrupo };
 const modo = MODOS[process.argv[2]];
 if (!modo) {
-  console.error('Uso: node avisos.mjs comprobar | caducidad | mensaje | amplitud | amplitud-nueva | grupos | semanal | semanal-grupo');
+  console.error('Uso: node avisos.mjs comprobar | caducidad | mensaje | amplitud | amplitud-nueva | grupos | semanal | semanal-nueva | semanal-grupo');
   process.exit(2);
 }
 modo().then(

@@ -110,6 +110,19 @@ jobs:
           git fetch --quiet --depth=1 origin "$ANTES" && git show "$ANTES:index.html" > "$RUNNER_TEMP/index-antes.html" || true
           INDEX_ANTES="$RUNNER_TEMP/index-antes.html" node avisos.mjs amplitud-nueva
 
+      # Solo si el semáforo trae una semana nueva: semáforo, sistemas, rotación, cobertura y sectores
+      - name: Actualización · resumen semanal al grupo
+        if: github.event_name == 'push'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHAT_ID_GRUPO: ${{ secrets.TELEGRAM_CHAT_ID_GRUPO }}
+          TELEGRAM_TEMA_GRUPO: ${{ vars.TELEGRAM_TEMA_GRUPO || '433' }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          [ -s "$RUNNER_TEMP/index-antes.html" ] || { git fetch --quiet --depth=1 origin "$ANTES" && git show "$ANTES:index.html" > "$RUNNER_TEMP/index-antes.html" || true; }
+          INDEX_ANTES="$RUNNER_TEMP/index-antes.html" node avisos.mjs semanal-nueva
+
       - name: Cada mañana · ¿están los datos al día?
         if: github.event_name == 'schedule' && github.event.schedule == '23 10 * * 1-6'
         env:
@@ -117,8 +130,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node avisos.mjs caducidad
 
-      # Solo al grupo y solo si el semáforo ya es de la última semana; si no, te avisa a ti
-      - name: Domingo · resumen semanal al grupo
+      # El resumen ya salió al grupo al actualizar el semáforo; si sigue sin actualizar, te avisa a ti
+      - name: Domingo · ¿se ha actualizado el semáforo?
         if: github.event_name == 'schedule' && github.event.schedule == '47 10 * * 0'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
