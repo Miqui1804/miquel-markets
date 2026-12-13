@@ -31,9 +31,9 @@ def leer_csv(ruta):
 
 
 def simular(df, P=20, K=2.0, N=3, modo='acumulados', ventana=20, caducidad=40, consumir=False,
-            salida='media', stop_formacion=True, dias=20, coste=0.0005, con_setup=True):
+            salida='dias', stop_formacion=False, dias=20, coste=0.0005, con_setup=True):
     """salida: 'media' (cierre bajo la media), 'banda' (objetivo en la banda superior + cierre bajo la media)
-    o 'dias' (cierre tras `dias` sesiones). stop_formacion: stop en el minimo de las dos velas."""
+    o 'dias' (cierre tras `dias` sesiones, por defecto). stop_formacion: stop en el minimo de las dos velas."""
     O, H, L, C = (df[c].to_numpy() for c in ('Open', 'High', 'Low', 'Close'))
     ma = df['Close'].rolling(P).mean().to_numpy()
     sd = df['Close'].rolling(P).std(ddof=0).to_numpy()  # StDev de AmiBroker: poblacional
@@ -145,10 +145,10 @@ if __name__ == '__main__':
 
     base = dict(P=a.media, K=a.k)
     variantes = [
-        ('Principal: acumulados, stop 2 velas + cierre bajo media', {}),
-        ('Salida solo por cierre bajo la media', dict(stop_formacion=False)),
-        ('Salida a las 20 sesiones', dict(salida='dias', stop_formacion=False)),
-        ('Objetivo banda superior + stop', dict(salida='banda')),
+        ('Principal: acumulados, salida a 20 sesiones', {}),
+        ('Stop 2 velas + cierre bajo media (antes)', dict(salida='media', stop_formacion=True)),
+        ('Salida solo por cierre bajo la media', dict(salida='media')),
+        ('Objetivo banda superior + stop', dict(salida='banda', stop_formacion=True)),
         ('3 cierres SEGUIDOS (sin caducidad)', dict(modo='seguidos', caducidad=0, consumir=True)),
         ('Sin sobreventa previa (solo 2 velas + rotura)', dict(con_setup=False)),
     ]

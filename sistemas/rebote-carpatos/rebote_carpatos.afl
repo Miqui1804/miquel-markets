@@ -9,9 +9,10 @@
 //  2) Senal: dos velas consecutivas TOTALMENTE por encima de la media
 //     (minimo > media; ni cuerpo ni mecha la tocan) y rotura del maximo
 //     de esas dos velas. Compra con orden stop en ese maximo.
-//  3) Salida: no la define. Por defecto: stop en el minimo de las dos velas
-//     y cierre por debajo de la media. Alternativas: objetivo en la banda
-//     superior o salida por tiempo.
+//  3) Salida: no la define. Por defecto: cierre a las 20 sesiones, sin stop
+//     (la mejor del backtest). Alternativas: stop en el minimo de las dos
+//     velas + cierre bajo la media (la version anterior) u objetivo en la
+//     banda superior.
 //
 //  Grafico diario. Pensado para el S&P 500 spot (o SPY / futuro).
 //  Para el Nasdaq 100 propone exigir 2,5 desviaciones.
@@ -27,8 +28,8 @@ Ventana        = Param("Ventana cierres acumulados (sesiones)", 20, 5, 100, 1);
 Caducidad      = Param("Validez del setup tras el ultimo cierre bajo banda (0 = sin limite)", 40, 0, 250, 1);
 Consumir       = ParamToggle("La entrada consume el setup", "No|Si", 0);
 UsarSetup      = ParamToggle("Exigir sobreventa previa", "No|Si", 1);
-TipoSalida     = ParamList("Salida", "Cierre bajo la media|Objetivo banda superior|N sesiones", 0);
-StopFormacion  = ParamToggle("Stop en el minimo de las dos velas", "No|Si", 1);
+TipoSalida     = ParamList("Salida", "Cierre bajo la media|Objetivo banda superior|N sesiones", 2);
+StopFormacion  = ParamToggle("Stop en el minimo de las dos velas", "No|Si", 0);
 SesionesSalida = Param("Sesiones (salida por tiempo)", 20, 1, 250, 1);
 _SECTION_END();
 
