@@ -90,6 +90,13 @@ self.addEventListener('fetch', (e) => {
     if (enAmbito && (url.pathname === RUTA || url.pathname === RUTA + 'index.html')) e.respondWith(redPrimero(req, INICIO));
     return;
   }
+  // El panel (panel/) tiene su propio service worker: aquí no se guarda nada suyo
+  if (mismoOrigen && url.pathname.startsWith(RUTA + 'panel/')) return;
+  // La web leída como datos (lo hace el panel): red primero, igual que la portada
+  if (enAmbito && (url.pathname === RUTA || url.pathname === RUTA + 'index.html')) {
+    e.respondWith(redPrimero(req, INICIO));
+    return;
+  }
   // Datos del screener (otra web del mismo dominio): red primero
   if (mismoOrigen && !enAmbito) {
     e.respondWith(redPrimero(req));
