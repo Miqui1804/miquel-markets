@@ -64,6 +64,9 @@ a.brand{color:inherit}
 .contacto{margin-top:10px;font-size:.9rem}
 .contacto a{color:var(--gold);font-weight:600}
 .contacto a:hover{text-decoration:underline}
+.tg-hero{display:inline-flex;align-items:center;gap:9px;margin:26px auto 0;padding:12px 22px;border-radius:12px;border:1px solid rgba(90,169,255,.45);background:rgba(90,169,255,.12);color:var(--txt);font-family:'Sora';font-weight:700;font-size:.95rem;transition:transform .2s,background .2s}
+.tg-hero:hover{transform:translateY(-1px);background:rgba(90,169,255,.2)}
+.tg-hero[hidden]{display:none}
 .brand span{color:var(--gold)}
 .nav-links{display:flex;gap:26px;font-size:.92rem;color:var(--muted)}
 .nav-links a:hover{color:var(--txt)}
@@ -622,6 +625,7 @@ html{scroll-padding-top:calc(64px + var(--cinta-h,0px) + env(safe-area-inset-top
 <a href="#sectores" onclick="closeMenu()">Sectores</a>
 <a href="#mercado" onclick="closeMenu()">Mercado</a>
 <a href="#contacto" onclick="closeMenu()">Contacto</a>
+<a class="tg-link" target="_blank" rel="noopener" hidden onclick="closeMenu()">✈️ Grupo de Telegram</a>
 <a href="#instalar" class="app-inst" id="appInst" hidden onclick="return mmInstalar(event)">📲 Instalar app</a>
 </nav>
 </header>
@@ -639,6 +643,7 @@ html{scroll-padding-top:calc(64px + var(--cinta-h,0px) + env(safe-area-inset-top
 <a href="#sectores"><span class="n">03</span><b>Sectores</b><small>Fuerza relativa por sector e industria a 1S, 1M, 3M y 6M.</small></a>
 <a href="#mercado"><span class="n">04</span><b>Mercado</b><small>Salud del mercado: semáforo de exposición, filtros, amplitud del NYSE y sentimiento.</small></a>
 </div>
+<a class="tg-link tg-hero" target="_blank" rel="noopener" hidden>✈️ Únete al grupo de Telegram</a>
 </div>
 </section>
 
@@ -1141,6 +1146,7 @@ html{scroll-padding-top:calc(64px + var(--cinta-h,0px) + env(safe-area-inset-top
 <div class="brand"><span class="dot"></span>Miquel <span style="color:var(--gold)">Markets</span></div>
 <div>Timing · Strategy · Growth</div>
 <div class="contacto" id="contacto">Contacto: <a id="mailLink" href="#contacto">miqui1804trading [arroba] gmail.com</a></div>
+<div class="contacto tg-link" hidden>Telegram: <a class="tg-link" target="_blank" rel="noopener" hidden>únete al grupo</a></div>
 <div class="foot-src">Sistemas y amplitud desde AmiBroker · Screener y sectores vía stockanalysis.com</div>
 <div class="foot-src">Sistemas, screener, sectores y semáforo: cada sábado · Amplitud y sentimiento: cada día de mercado</div>
 <div class="aviso"><b>Aviso.</b> Contenido informativo y educativo: no es asesoramiento financiero ni una recomendación de inversión. Los resultados de los sistemas proceden de backtests (simulaciones sobre datos históricos) y las rentabilidades pasadas no garantizan resultados futuros. Invertir en bolsa conlleva riesgo de pérdida.</div>
@@ -1338,6 +1344,9 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeChart()
 
 /* ====== CONTACTO (el correo se compone al cargar para evitar robots) ====== */
 (function(){const u='miqui1804trading',d='gmail.com',a=document.getElementById('mailLink');if(a){a.href='mailto:'+u+'@'+d;a.textContent=u+'@'+d;}})();
+/* ====== TELEGRAM (enlace de invitación al grupo; vacío = no se muestra en la web) ====== */
+const TELEGRAM_URL='';
+if(TELEGRAM_URL)document.querySelectorAll('.tg-link').forEach(e=>{if(e.tagName==='A')e.href=TELEGRAM_URL;e.hidden=false;});
 /* ====== DONATIVOS ====== */
 function donToggle(e){
 e.stopPropagation();
