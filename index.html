@@ -2831,7 +2831,12 @@ if(ind&&on&&on.offsetWidth){ind.style.width=on.offsetWidth+'px';ind.style.height
 });};
 if('IntersectionObserver' in window){
 var ids=['contenido','sistemas','screener','sectores','mercado'];
-var ob=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){act=e.target.id||'contenido';pinta();}});},{rootMargin:'-40% 0px -59% 0px'});
+var ver={},ob=new IntersectionObserver(function(es){
+es.forEach(function(e){ver[ids.indexOf(e.target.id)<0?'contenido':e.target.id]=e.isIntersecting;});
+/* en el límite entre dos secciones se ven las dos: manda la de abajo */
+var v=ids.filter(function(id){return ver[id];}).pop();
+if(v&&v!==act){act=v;pinta();}
+},{rootMargin:'-40% 0px -59% 0px'});
 ids.forEach(function(id){var s=id==='contenido'?document.querySelector('.hero'):document.getElementById(id);if(s)ob.observe(s);});
 }
 pinta();addEventListener('resize',pinta);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(pinta);
