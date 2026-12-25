@@ -2411,7 +2411,7 @@ sdRender();
 })();
 /* ====== enlace directo a cada sistema y estado accesible de las pestanas ====== */
 (function(){
-const KS=['octo','f4','rot','comb','cob'],btn=k=>document.getElementById('btn-'+k);
+const KS=['octo','f4','sam','rot','comb','cob'],btn=k=>document.getElementById('btn-'+k);
 const sync=()=>KS.forEach(k=>{const b=btn(k);if(b)b.setAttribute('aria-pressed',b.classList.contains('active'));});
 KS.forEach(k=>{const b=btn(k);if(b)b.addEventListener('click',()=>{sync();try{history.replaceState(null,'','#sistemas-'+k);}catch(e){}});});
 const ir=al_cargar=>{const m=/^#sistemas-([a-z0-9]+)$/.exec(location.hash);if(!m||!KS.includes(m[1])||!btn(m[1]))return;
