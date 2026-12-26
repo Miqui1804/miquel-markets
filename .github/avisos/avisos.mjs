@@ -9,14 +9,18 @@
  *                               avanzado respecto a INDEX_ANTES (la web antes de la actualización).
  *   node avisos.mjs grupos      Te envía (solo a ti) los grupos en los que está el bot y su Id.
  *   node avisos.mjs semanal     Envía el resumen de la semana: semáforo, sistemas, cobertura €/$ y sectores más fuertes.
- *   node avisos.mjs semanal-grupo   Lo mismo, solo al grupo y solo si el semáforo ya es de la última semana;
- *                               si no, te avisa a ti de que no se ha enviado.
+ *   node avisos.mjs semanal-nueva   Lo mismo, solo al grupo y solo si el semáforo trae una semana nueva
+ *                               respecto a INDEX_ANTES.
+ *   node avisos.mjs semanal-grupo   Control del domingo: te avisa a ti si el semáforo no es de la última semana
+ *                               o si no consta que el resumen semanal saliera al grupo.
+ *   node avisos.mjs semana      Pasa al workflow la fecha de la última semana del semáforo.
  *
  * Variables de entorno:
  *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   Secrets del repositorio. Si faltan, no se envía nada.
  *   TELEGRAM_CHAT_ID_GRUPO                 Secret con el Id del grupo (opcional).
  *   DESTINO                                yo (por defecto), grupo o «yo y grupo».
- *   INDEX_ANTES                            Ruta del index.html anterior a la actualización (amplitud-nueva).
+ *   INDEX_ANTES                            Ruta del index.html anterior a la actualización (amplitud-nueva y semanal-nueva).
+ *   RESUMEN_ENVIADO                        true si consta que el resumen de esa semana salió al grupo (semanal-grupo).
  *   TITULO                                 Título del cambio (el mensaje del commit).
  *   ENLACE                                 Enlace al detalle de la ejecución, para los errores.
  *   SIN_ENVIAR=1                           Solo escribe el mensaje en el registro (pull requests y pruebas).
@@ -24,7 +28,7 @@
  */
 import http from 'node:http';
 import path from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -269,34 +273,64 @@ async function enviar(texto, { a = destinos(), privado = false } = {}) {
   return todo;
 }
 
+/* Fallos pasajeros de Telegram (5xx, sin conexión, demasiados mensajes): se reintenta. Un rechazo por
+ * configuración (401, 403, 400…) no se arregla repitiendo. Si Telegram entrega el mensaje pero falla al
+ * contestar, puede salir repetido: es preferible a que no salga. */
+const ESPERAS = [5, 20]; // segundos antes del segundo y del tercer intento
+const LIMITE = 45; // segundos que se espera la respuesta en cada intento
+const entregados = new Set(); // destinos a los que ha llegado algún mensaje en esta ejecución
+
 async function enviarA(token, chat, texto, d) {
   const pistas = revisarSecrets(token, chat, d.secret);
   for (const p of pistas) console.error('Configuración: ' + p);
   if (!FORMA_TOKEN.test(token)) return false; // sin un token con forma de token no hay a dónde llamar
-  try {
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chat,
-        ...(d === AL_GRUPO && temaGrupo() ? { message_thread_id: temaGrupo() } : {}),
-        text: texto.slice(0, 4000),
-        link_preview_options: { is_disabled: true },
-      }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok) {
+  const tema = d === AL_GRUPO ? temaGrupo() : null;
+  for (let intento = 0; ; intento++) {
+    let espera = ESPERAS[intento]; // sin valor: era el último intento
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chat,
+          ...(tema ? { message_thread_id: tema } : {}),
+          text: texto.slice(0, 4000),
+          link_preview_options: { is_disabled: true },
+        }),
+        signal: AbortSignal.timeout(LIMITE * 1000),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) {
+        console.log(`Mensaje enviado por Telegram ${d.quien}${tema ? ` (tema ${tema})` : ''}.`);
+        entregados.add(d);
+        return true;
+      }
       console.error(`Telegram ha rechazado el mensaje ${d.quien} (${r.status}): ${j.description || 'sin detalle'}`);
-      const ayuda = explicarRechazo(r.status, j.description, d.secret);
-      if (ayuda) console.error(ayuda);
-      return false;
+      if (r.status < 500 && r.status !== 429) {
+        const ayuda = explicarRechazo(r.status, j.description, d.secret);
+        if (ayuda) console.error(ayuda);
+        return false;
+      }
+      if (espera && r.status === 429) espera = Math.max(espera, Math.min(Number(j.parameters?.retry_after) || 0, 60));
+    } catch (e) {
+      console.error(e?.name === 'TimeoutError' ? `Telegram no ha contestado en ${LIMITE} segundos.` : 'No se ha podido conectar con Telegram.');
     }
-    console.log(`Mensaje enviado por Telegram ${d.quien}${d === AL_GRUPO && temaGrupo() ? ` (tema ${temaGrupo()})` : ''}.`);
-    return true;
-  } catch {
-    console.error('No se ha podido conectar con Telegram.');
-    return false;
+    if (!espera) return false;
+    console.log(`Se vuelve a intentar en ${espera} segundos (intento ${intento + 2} de ${ESPERAS.length + 1}).`);
+    await new Promise((ok) => setTimeout(ok, espera * 1000));
   }
+}
+
+/* Pasa un dato a los pasos siguientes del workflow (fuera de GitHub Actions no hace nada) */
+async function salida(clave, valor) {
+  if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, `${clave}=${valor}\n`);
+}
+
+/* Deja constancia de que el resumen de esa semana ha llegado al grupo: el workflow la guarda para el domingo */
+async function anotarResumen(fecha) {
+  if (!env.GITHUB_OUTPUT || !esFecha(fecha) || !entregados.has(AL_GRUPO)) return;
+  await writeFile(path.join(RAIZ, '.github/avisos/resumen-enviado.txt'), fecha + '\n');
+  await salida('semana_enviada', fecha);
 }
 
 /* ---------- modos ---------- */
@@ -313,8 +347,9 @@ async function comprobar() {
   } else {
     texto = ['✅ Miquel Markets actualizado', titulo, resumenEstado(web), resumenFechas(web), WEB].filter(Boolean).join('\n');
   }
-  const enviado = await enviar(texto);
-  return errores.length || !enviado ? 1 : 0;
+  // Si la web está bien, que falle tu mensaje no debe impedir los del grupo, que van en los pasos siguientes
+  if (!(await enviar(texto))) console.log('::warning title=Aviso sin enviar::No se te ha podido enviar el resultado de la comprobación por Telegram.');
+  return errores.length ? 1 : 0;
 }
 
 async function caducidad() {
@@ -587,8 +622,13 @@ async function leerSemana() {
   return w;
 }
 
+const fechaSemana = (w) => w.semana[w.semana.length - 1][0];
+
 async function semanal() {
-  return (await enviar(resumenSemanal(await leerSemana()))) ? 0 : 1;
+  const w = await leerSemana();
+  const enviado = await enviar(resumenSemanal(w));
+  await anotarResumen(fechaSemana(w));
+  return enviado ? 0 : 1;
 }
 
 /* Fecha de la última semana del semáforo, leída del texto de index.html */
@@ -620,13 +660,24 @@ async function semanalNueva() {
     return 0;
   }
   console.log(`Semáforo nuevo: ${corta(antes)} → ${corta(ahora)}.`);
-  return (await enviar(resumenSemanal(await leerSemana()), { a: [AL_GRUPO] })) ? 0 : 1;
+  const enviado = await enviar(resumenSemanal(await leerSemana()), { a: [AL_GRUPO] });
+  await anotarResumen(ahora);
+  return enviado ? 0 : 1;
 }
 
-/* Programado el domingo: el resumen ya salió al grupo al actualizar el semáforo; si sigue sin actualizar, te avisa a ti */
+/* Fecha de la última semana del semáforo, para que el workflow busque si consta el envío de su resumen */
+async function semana() {
+  const fecha = semanaSemaforo(await readFile(path.join(RAIZ, 'index.html'), 'utf8'));
+  console.log(`Última semana del semáforo: ${corta(fecha || '')}`);
+  if (esFecha(fecha)) await salida('semana', fecha);
+  return 0;
+}
+
+/* Programado el domingo: el resumen sale al grupo al actualizar el semáforo. Te avisa a ti si el semáforo sigue sin
+ * actualizar o si no consta que el resumen saliera; al grupo no manda nada, para no repetirlo */
 async function semanalGrupo() {
   const w = await leerSemana();
-  const fecha = w.semana[w.semana.length - 1][0];
+  const fecha = fechaSemana(w);
   const d = hoy();
   while (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() - 1); // último viernes
   if (!haySesion(d)) d.setTime(ultimaSesionAntesDe(d).getTime()); // viernes festivo: la sesión anterior
@@ -635,14 +686,18 @@ async function semanalGrupo() {
     console.log(`El semáforo es del ${corta(fecha)} y la última semana cerró el ${corta(esperada)}: no se envía al grupo.`);
     return (await enviar(`⚠️ Miquel Markets: no he enviado el resumen semanal al grupo porque el semáforo sigue al ${corta(fecha)} (la semana cerró el ${corta(esperada)}). Actualiza los datos y lánzalo a mano: Actions → Avisos por Telegram → Run workflow → «resumen semanal».`, { a: [A_TI] })) ? 0 : 1;
   }
-  console.log(`El semáforo ya es de la semana del ${corta(fecha)}: el resumen salió al grupo al actualizarlo.`);
+  if (env.RESUMEN_ENVIADO !== 'true') {
+    console.log(`El semáforo ya es de la semana del ${corta(fecha)}, pero no consta que el resumen saliera al grupo.`);
+    return (await enviar(`⚠️ Miquel Markets: el semáforo está al día (semana al ${corta(fecha)}), pero no consta que el resumen semanal saliera al grupo. Míralo en el grupo y, si falta, lánzalo a mano: Actions → Avisos por Telegram → Run workflow → «resumen semanal», destino «grupo».`, { a: [A_TI] })) ? 0 : 1;
+  }
+  console.log(`El semáforo ya es de la semana del ${corta(fecha)} y consta que el resumen salió al grupo.`);
   return 0;
 }
 
-const MODOS = { comprobar, caducidad, mensaje, amplitud, 'amplitud-nueva': amplitudNueva, grupos, semanal, 'semanal-nueva': semanalNueva, 'semanal-grupo': semanalGrupo };
+const MODOS = { comprobar, caducidad, mensaje, amplitud, 'amplitud-nueva': amplitudNueva, grupos, semanal, 'semanal-nueva': semanalNueva, 'semanal-grupo': semanalGrupo, semana };
 const modo = MODOS[process.argv[2]];
 if (!modo) {
-  console.error('Uso: node avisos.mjs comprobar | caducidad | mensaje | amplitud | amplitud-nueva | grupos | semanal | semanal-nueva | semanal-grupo');
+  console.error('Uso: node avisos.mjs comprobar | caducidad | mensaje | amplitud | amplitud-nueva | grupos | semanal | semanal-nueva | semanal-grupo | semana');
   process.exit(2);
 }
 modo().then(
