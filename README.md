@@ -18,13 +18,17 @@ GitHub Actions (workflow **Avisos por Telegram**) avisa por Telegram:
   la semana anterior), qué entra y qué sale el lunes en cada sistema, rotación estacional, cobertura €/$ y los tres
   sectores e industrias más fuertes de la semana. Sale con los datos de los sistemas que haya en la web en ese
   momento: si los actualizas aparte, hazlo antes o en la misma subida que el semáforo.
-- **Cada domingo (10:47 UTC, 11:47 en invierno):** si el semáforo aún no es de la última semana de mercado, te avisa
-  a ti para que lo actualices. Si ya lo es, no manda nada: el resumen salió al actualizarlo.
+- **Cada domingo (10:47 UTC, 11:47 en invierno):** te avisa a ti si el semáforo aún no es de la última semana de
+  mercado, o si lo es pero no consta que el resumen semanal saliera al grupo. Si todo está bien, no manda nada.
 - **Si falla la compilación de la app** en `main`.
 - **A mano o desde un agente:** Actions → *Avisos por Telegram* → *Run workflow*. Se elige:
   - **Qué enviar:** *texto* (el que escribas; vacío envía un mensaje de prueba), *resumen de amplitud*
     (última sesión frente a la anterior), *resumen semanal* o *buscar grupos* (ver abajo).
   - **Destino:** *yo*, *grupo* o *yo y grupo*.
+
+Si Telegram falla un momento (error 5xx, sin respuesta o demasiados mensajes), cada envío se intenta hasta tres veces;
+en algún caso raro, el mensaje puede salir repetido. Que no te llegue a ti el resultado de la comprobación no impide los
+mensajes al grupo; si la web tiene errores, al grupo no se manda nada.
 
 El resumen de amplitud lleva delante de cada indicador un punto con la misma valoración que la web
 (🟢 a favor · 🟠 neutral · 🔴 en contra):

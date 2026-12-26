@@ -1,7 +1,8 @@
 # Avisos por Telegram (ver README.md):
 #  - cada vez que se actualiza la web en main: comprueba que carga bien y avisa del resultado;
 #  - cada mañana de lunes a sábado: avisa si los datos no son del último día de mercado;
-#  - cada domingo: resumen semanal al grupo (semáforo, sistemas, cobertura €/$ y sectores más fuertes);
+#  - al actualizar el semáforo: resumen semanal al grupo (semáforo, sistemas, cobertura €/$ y sectores más fuertes);
+#  - cada domingo: te avisa si el semáforo no está al día o si no consta que ese resumen saliera al grupo;
 #  - si falla la compilación de la app en main;
 #  - a mano (Run workflow) o desde un agente: envía el texto que se le pase, el resumen de amplitud,
 #    el resumen semanal o (solo a ti) los grupos en los que está el bot; a ti, al grupo o a los dos.
@@ -23,7 +24,7 @@ on:
   schedule:
     # 10:23 UTC = 11:23 en invierno y 12:23 en verano (hora peninsular). Cambia la hora aquí si hace falta.
     - cron: '23 10 * * 1-6'
-    # Domingo 10:47 UTC = 11:47 en invierno y 12:47 en verano: resumen semanal al grupo
+    # Domingo 10:47 UTC = 11:47 en invierno y 12:47 en verano: control del resumen semanal
     - cron: '47 10 * * 0'
   workflow_run:
     workflows: ['App móvil']
@@ -88,7 +89,9 @@ jobs:
           node avisos.mjs comprobar
           node avisos.mjs semanal
 
+      # Falla solo si la web tiene errores: que no llegue tu mensaje no impide los del grupo
       - name: Actualización · comprobar la web y avisar
+        id: comprobar
         if: github.event_name == 'push'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -110,9 +113,11 @@ jobs:
           git fetch --quiet --depth=1 origin "$ANTES" && git show "$ANTES:index.html" > "$RUNNER_TEMP/index-antes.html" || true
           INDEX_ANTES="$RUNNER_TEMP/index-antes.html" node avisos.mjs amplitud-nueva
 
-      # Solo si el semáforo trae una semana nueva: semáforo, sistemas, rotación, cobertura y sectores
+      # Solo si el semáforo trae una semana nueva: semáforo, sistemas, rotación, cobertura y sectores.
+      # Con la web bien, sale aunque haya fallado el de amplitud
       - name: Actualización · resumen semanal al grupo
-        if: github.event_name == 'push'
+        id: semanal
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.comprobar.outcome == 'success' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -130,14 +135,31 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node avisos.mjs caducidad
 
-      # El resumen ya salió al grupo al actualizar el semáforo; si sigue sin actualizar, te avisa a ti
-      - name: Domingo · ¿se ha actualizado el semáforo?
+      # El resumen sale al grupo al actualizar el semáforo. El domingo se mira si el semáforo está al día y si
+      # consta el envío (la marca que guarda el último paso); si no, te avisa a ti
+      - name: Domingo · última semana del semáforo
+        id: semana
+        if: github.event_name == 'schedule' && github.event.schedule == '47 10 * * 0'
+        run: node avisos.mjs semana
+
+      - name: Domingo · ¿consta el envío de su resumen?
+        id: marca
+        if: steps.semana.outputs.semana
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with:
+          path: .github/avisos/resumen-enviado.txt
+          key: resumen-semanal-${{ steps.semana.outputs.semana }}
+          lookup-only: true
+
+      - name: Domingo · ¿semáforo al día y resumen enviado?
         if: github.event_name == 'schedule' && github.event.schedule == '47 10 * * 0'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_CHAT_ID_GRUPO: ${{ secrets.TELEGRAM_CHAT_ID_GRUPO }}
           TELEGRAM_TEMA_GRUPO: ${{ vars.TELEGRAM_TEMA_GRUPO || '433' }}
+          RESUMEN_ENVIADO: ${{ steps.marca.outputs.cache-hit }}
         run: node avisos.mjs semanal-grupo
 
       - name: App · avisar de que ha fallado la compilación
@@ -151,6 +173,7 @@ jobs:
         run: node avisos.mjs mensaje
 
       - name: Mensaje a mano o de un agente
+        id: a_mano
         if: github.event_name == 'workflow_dispatch'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -167,3 +190,12 @@ jobs:
             'buscar grupos') node avisos.mjs grupos ;;
             *) node avisos.mjs mensaje ;;
           esac
+
+      # La marca que busca el control del domingo. Solo se guarda si Telegram ha confirmado el envío al grupo
+      - name: Anotar que el resumen semanal ha salido al grupo
+        if: ${{ !cancelled() && (steps.semanal.outputs.semana_enviada || steps.a_mano.outputs.semana_enviada) }}
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: .github/avisos/resumen-enviado.txt
+          key: resumen-semanal-${{ steps.semanal.outputs.semana_enviada || steps.a_mano.outputs.semana_enviada }}
