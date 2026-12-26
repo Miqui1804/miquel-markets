@@ -737,7 +737,10 @@ html.claro{scroll-padding-top:calc(86px + env(safe-area-inset-top))}
 .claro .hero h1{grid-column:1;margin:0;max-width:none;font-size:clamp(1.75rem,2.9vw,2.65rem);line-height:1.08;color:#fff}
 .claro .hero h1 .grad{display:inline;margin-left:.2em;font-style:italic;font-weight:400;font-size:1.13em;letter-spacing:-.02em;color:#ffb488;background:none;-webkit-text-fill-color:currentColor;animation:none;white-space:nowrap}
 .claro .tb-lema{display:block;grid-column:1;margin-top:10px;max-width:46ch;font-size:.95rem;line-height:1.5;color:#b9d0c6}
-.claro .tb-ban .tb-btn{grid-column:1;justify-self:start;margin-top:18px}
+.claro .tb-btns{grid-column:1;display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.claro .tb-btn.tb-tg{color:#d5f5e8;background:rgba(143,240,207,.10);box-shadow:inset 0 0 0 1px rgba(143,240,207,.45)}
+.claro .tb-btn.tb-tg:hover{background:rgba(143,240,207,.2)}
+.tb-btn[hidden],.claro .tb-btn[hidden],.claro .tg-hero{display:none}
 .claro .hero-logo{grid-column:2;grid-row:1/4;margin:0;gap:12px;opacity:1;transform:none}
 .claro .hero-logo .mm-txt{display:none}
 .claro .hero-logo .mm-ico svg{width:auto;height:clamp(84px,10vw,122px)}
@@ -1056,7 +1059,7 @@ html.claro{scroll-padding-top:calc(86px + env(safe-area-inset-top))}
 <h1 class="reveal">Sistemas cuantitativos para<br><span class="grad">batir al S&amp;P 500</span></h1>
 <p class="sub reveal">Momentum probado sobre 27 años de datos reales, sin sesgo de supervivencia. Sistemas propios desde AmiBroker, screener del universo de acciones US, fuerza relativa por sectores e industrias y un semáforo de exposición a renta variable.</p>
 <p class="tb-lema">Momentum probado sobre 27 años de datos reales, screener de acciones y un semáforo que dice cuánto tener en bolsa.</p>
-<a class="tb-btn" href="#sistemas"><svg class="nic" aria-hidden="true"><use href="#i-sistemas"/></svg>Ver los sistemas</a>
+<div class="tb-btns"><a class="tb-btn" href="#sistemas"><svg class="nic" aria-hidden="true"><use href="#i-sistemas"/></svg>Ver los sistemas</a><a class="tb-btn tb-tg tg-link" target="_blank" rel="noopener" hidden><svg class="nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4 3 11l6 2.5L18 7l-6.5 8 6 4.5z"/><path d="M9 13.5V20l3-3.6"/></svg>Únete en Telegram</a></div>
 </div>
 <div class="tb" id="tablero"></div>
 <div class="hero-nav reveal">
@@ -1767,7 +1770,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeChart()
 /* ====== CONTACTO (el correo se compone al cargar para evitar robots) ====== */
 (function(){const u='miqui1804trading',d='gmail.com',a=document.getElementById('mailLink');if(a){a.href='mailto:'+u+'@'+d;a.textContent=u+'@'+d;}})();
 /* ====== TELEGRAM (enlace de invitación al grupo; vacío = no se muestra en la web) ====== */
-const TELEGRAM_URL='';
+const TELEGRAM_URL='https://t.me/+SSzmdvVWZrg0ODZk';
 if(TELEGRAM_URL)document.querySelectorAll('.tg-link').forEach(e=>{if(e.tagName==='A')e.href=TELEGRAM_URL;e.hidden=false;});
 /* ====== DONATIVOS ====== */
 function donToggle(e){
