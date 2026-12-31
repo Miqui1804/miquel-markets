@@ -1,0 +1,85 @@
+anio,puesto,ticker,empresa,rent_pct,parcial,fuente
+1999,1,QCOM,Qualcomm,2619,0,yahoo
+1999,2,PCS,Sprint PCS,343,0,aprox_10k
+1999,3,NXTL,Nextel,336,0,eodhd
+2000,1,RBK,Reebok,234,0,eodhd
+2000,2,DYN01,Dynegy,218,0,aprox_10k
+2000,3,EOG,EOG Resources,213,0,yahoo
+2001,1,NVDA,Nvidia,308,0,yahoo
+2001,2,ODP,Office Depot,160,0,eodhd
+2001,3,BBY,Best Buy,152,0,yahoo
+2002,1,PVN,Providian,83,0,eodhd
+2002,2,BSX,Boston Scientific,76,0,yahoo
+2002,3,NEM,Newmont,53,0,yahoo
+2003,1,AV,Avaya,428,0,eodhd
+2003,2,WMB,Williams,266,0,yahoo
+2003,3,DYN,Dynegy,263,0,eodhd
+2004,1,ADSK,Autodesk,210,0,yahoo
+2004,2,AAPL,Apple,201,0,yahoo
+2004,3,TXU,TXU Corp,172,0,eodhd
+2005,1,VLO,Valero,128,0,yahoo
+2005,2,AAPL,Apple,123,0,yahoo
+2005,3,ESRX,Express Scripts,119,0,eodhd
+2006,1,ATI,Allegheny Technologies,153,0,yahoo
+2006,2,TEX,Terex,117,0,yahoo
+2006,3,NVDA,Nvidia,102,0,yahoo
+2007,1,NOV,National Oilwell Varco,140,0,yahoo
+2007,2,AMZN,Amazon,135,0,yahoo
+2007,3,JEC,Jacobs Engineering,135,0,yahoo
+2008,1,FDO,Family Dollar,38,0,eodhd
+2008,2,UST,UST Inc.,31,0,eodhd
+2008,3,HRB,H&R Block,26,0,yahoo
+2009,1,XL,XL Capital,395,0,eodhd
+2009,2,THC,Tenet Healthcare,369,0,yahoo
+2009,3,AMD,AMD,348,0,yahoo
+2010,1,NFLX,Netflix,219,0,yahoo
+2010,2,FFIV,F5 Networks,146,0,yahoo
+2010,3,CMI,Cummins,143,0,yahoo
+2011,1,COG,Cabot Oil & Gas,101,0,eodhd
+2011,2,EP,El Paso,93,0,eodhd
+2011,3,ISRG,Intuitive Surgical,80,0,yahoo
+2012,1,PHM,PulteGroup,188,0,yahoo
+2012,2,S,Sprint Nextel,142,0,eodhd
+2012,3,WHR,Whirlpool,120,0,yahoo
+2013,1,NFLX,Netflix,298,0,yahoo
+2013,2,BBY,Best Buy,244,0,yahoo
+2013,3,MU,Micron,243,0,yahoo
+2014,1,LUV,Southwest Airlines,126,0,yahoo
+2014,2,EA,Electronic Arts,105,0,eodhd
+2014,3,EW,Edwards Lifesciences,94,0,yahoo
+2015,1,NFLX,Netflix,134,0,yahoo
+2015,2,AMZN,Amazon,118,0,yahoo
+2015,3,ATVI,Activision Blizzard,94,0,eodhd
+2016,1,NVDA,Nvidia,227,0,yahoo
+2016,2,OKE,ONEOK,150,0,yahoo
+2016,3,FCX,Freeport-McMoRan,95,0,yahoo
+2017,1,NRG,NRG Energy,134,0,yahoo
+2017,2,ALGN,Align Technology,131,0,yahoo
+2017,3,VRTX,Vertex,103,0,yahoo
+2018,1,AMD,AMD,80,0,yahoo
+2018,2,ABMD,Abiomed,73,0,eodhd
+2018,3,FTNT,Fortinet,61,0,yahoo
+2019,1,AMD,AMD,148,0,yahoo
+2019,2,LRCX,Lam Research,119,0,yahoo
+2019,3,KLAC,KLA,104,0,yahoo
+2020,1,TSLA,Tesla,743,0,yahoo
+2020,2,ETSY,Etsy,302,0,yahoo
+2020,3,NVDA,Nvidia,122,0,yahoo
+2020,2.5,CARR,Carrier (cotiza desde marzo),217,1,yahoo
+2021,1,DVN,Devon Energy,196,0,yahoo
+2021,2,MRO,Marathon Oil,150,0,eodhd
+2021,3,MRNA,Moderna,143,0,yahoo
+2022,1,OXY,Occidental,119,0,yahoo
+2022,2,HES,Hess,94,0,eodhd
+2022,3,XOM,Exxon Mobil,87,0,yahoo
+2022,1.5,CEG,Constellation Energy (cotiza desde enero),107,1,yahoo
+2023,1,NVDA,Nvidia,239,0,yahoo
+2023,2,META,Meta,194,0,yahoo
+2023,3,RCL,Royal Caribbean,162,0,yahoo
+2024,1,PLTR,Palantir,340,0,yahoo
+2024,2,VST,Vistra,262,0,yahoo
+2024,3,NVDA,Nvidia,171,0,yahoo
+2025,1,WDC,Western Digital,284,0,yahoo
+2025,2,MU,Micron,240,0,yahoo
+2025,3,STX,Seagate,225,0,yahoo
+2025,0.5,SNDK,Sandisk (cotiza desde febrero),559,1,yahoo
