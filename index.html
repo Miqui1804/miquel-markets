@@ -2765,8 +2765,9 @@ const hi=(iw>62&&ih>44)?12:0;
 if(hi)out.push('<div class="hm-ih" data-i="'+sdEsc(I.o.n)+'" style="left:'+ix+'px;top:'+iy+'px;width:'+iw+'px">'+sdEsc(I.o.n)+'</div>');
 hmSquarify(I.o.t,ix,iy+hi,iw,ih-hi).forEach(T=>{
 const t=T.o,v=t.r[hmPer],w=T.w-1,hh=T.h-1;if(w<.5||hh<.5)return;
-const fs=Math.min(w/(t.tk.length*.66+.5),hh/2.4,42);
-const lab=fs>=7&&w>=15&&hh>=11?'<b style="font-size:'+fs.toFixed(1)+'px">'+t.tk+'</b>'+(hh>=fs*2.1+4&&fs>=8.5?'<i style="font-size:'+Math.max(7.5,fs*.56).toFixed(1)+'px">'+hmFmt(v)+'</i>':''):'';
+const fs=Math.min(w/(t.tk.length*.66+(t.tk.split(/[MW]/).length-1)*.28+.5),hh/2.4,42);   /* la M y la W son mas anchas */
+const pc=hmFmt(v),fp=Math.min(Math.max(7.5,fs*.56),(w-4)/(pc.length*.62));   /* el porcentaje cabe entero, con su signo, o no se pone */
+const lab=fs>=7&&w>=15&&hh>=11?'<b style="font-size:'+fs.toFixed(1)+'px">'+t.tk+'</b>'+(hh>=fs*2.1+4&&fs>=8.5&&fp>=6.5?'<i style="font-size:'+fp.toFixed(1)+'px">'+pc+'</i>':''):'';
 out.push('<div class="hm-t" data-k="'+sdEsc(t.tk)+'" style="left:'+T.x.toFixed(1)+'px;top:'+T.y.toFixed(1)+'px;width:'+w.toFixed(1)+'px;height:'+hh.toFixed(1)+'px;background:'+hmColor(v,esc)+'">'+lab+'</div>');
 });});});
 box.innerHTML=out.join('')+'<div class="hm-tip"></div>';
