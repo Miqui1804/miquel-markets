@@ -4,6 +4,9 @@ Web: https://miqui1804.github.io/miquel-markets/
 
 App de iOS y Android: ver [app/README.md](app/README.md).
 
+Panel (app instalable con los sistemas, los screeners y la amplitud): https://miqui1804.github.io/miquel-markets/panel/
+— ver [panel/README.md](panel/README.md). Lee los datos de la web, así que no hay que actualizarlo aparte.
+
 ## Avisos por Telegram
 
 GitHub Actions (workflow **Avisos por Telegram**) avisa por Telegram:
